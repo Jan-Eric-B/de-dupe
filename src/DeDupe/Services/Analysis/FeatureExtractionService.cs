@@ -56,7 +56,7 @@ namespace DeDupe.Services.Analysis
         public TensorLayout TensorLayout => _tensorLayout;
 
         /// <summary>
-        /// NCHW: [N, C, H, W] — NHWC: [N, H, W, C]
+        /// NCHW: [N, C, H, W] - NHWC: [N, H, W, C]
         /// </summary>
         private int ChannelsDim => _tensorLayout == TensorLayout.NCHW ? _inputDimensions![1] : _inputDimensions![3];
 

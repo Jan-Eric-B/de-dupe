@@ -550,7 +550,7 @@ namespace DeDupe.ViewModels.Pages
                 group.GroupSelectionChanged += OnAnyGroupSelectionChanged;
             }
 
-            // Single bulk update — fires one Reset notification instead of N Add notifications
+            // Single bulk update
             SimilarityGroups.ReplaceAll(sorted);
 
             // Close detail panel if selected group was filtered out

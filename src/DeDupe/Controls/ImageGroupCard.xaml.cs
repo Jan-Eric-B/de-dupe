@@ -165,7 +165,7 @@ namespace DeDupe.Controls
             }
             catch (OperationCanceledException)
             {
-                // Card was recycled or unloaded — silently discard
+                // Card was recycled or unloaded - silently discard
             }
             catch (Exception ex)
             {

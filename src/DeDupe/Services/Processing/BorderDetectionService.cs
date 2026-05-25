@@ -254,7 +254,7 @@ namespace DeDupe.Services.Processing
         [LoggerMessage(Level = LogLevel.Debug, Message = "Border detection skipped, image too small ({Width}x{Height})")]
         private partial void LogBorderDetectionSkipped(int width, int height);
 
-        [LoggerMessage(Level = LogLevel.Debug, Message = "Borders detected on {Width}x{Height} image — top:{TopPx}px bottom:{BottomPx}px left:{LeftPx}px right:{RightPx}px")]
+        [LoggerMessage(Level = LogLevel.Debug, Message = "Borders detected on {Width}x{Height} image - top:{TopPx}px bottom:{BottomPx}px left:{LeftPx}px right:{RightPx}px")]
         private partial void LogBordersDetected(int width, int height, int topPx, int bottomPx, int leftPx, int rightPx);
 
         #endregion Logging

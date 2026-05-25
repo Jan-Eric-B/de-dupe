@@ -41,7 +41,7 @@ namespace DeDupe.Models.Analysis
         {
             ArgumentNullException.ThrowIfNull(duplicateGroups);
 
-            // Only duplicate groups are stored — singletons are tracked as a count only
+            // Only duplicate groups are stored - singletons are tracked as a count only
             List<SimilarityGroup> groupList = [.. duplicateGroups];
             Groups = groupList.AsReadOnly();
 

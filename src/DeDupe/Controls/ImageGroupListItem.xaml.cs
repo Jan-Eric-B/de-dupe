@@ -160,7 +160,7 @@ namespace DeDupe.Controls
             }
             catch (OperationCanceledException)
             {
-                // Control was recycled or unloaded — silently discard
+                // Control was recycled or unloaded - silently discard
             }
             catch (Exception ex)
             {

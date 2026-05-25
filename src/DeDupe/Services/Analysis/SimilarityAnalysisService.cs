@@ -165,7 +165,7 @@ namespace DeDupe.Services.Analysis
                 {
                     if (sourceI == sourceIds[j])
                     {
-                        // Same source (video frames) — no similarity
+                        // Same source (video frames) - no similarity
                         matrix[i, j] = 0.0;
                         matrix[j, i] = 0.0;
                     }
@@ -304,7 +304,7 @@ namespace DeDupe.Services.Analysis
             }
 
             // Only create SimilarityGroup objects for duplicate groups (count > 1).
-            // Singletons are tracked as a count only — they are never displayed in the UI.
+            // Singletons are tracked as a count only.
             List<SimilarityGroup> result = [];
             int clusterId = 0;
             int duplicateGroupNumber = 1;
