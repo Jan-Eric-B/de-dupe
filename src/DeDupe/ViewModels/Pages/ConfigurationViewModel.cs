@@ -60,6 +60,7 @@ namespace DeDupe.ViewModels.Pages
 
             _settingsService.ModelConfigurationChanged += OnModelConfigurationChanged;
             _appStateService.SourceMediaChanged += OnSourceMediaChanged;
+            _appStateService.AnalysisItemsRemoved += OnAnalysisItemsRemoved;
             Localizer.LanguageChanged += OnLanguageChanged;
             PropertyChanged += OnOwnPropertyChanged;
         }
@@ -205,6 +206,25 @@ namespace DeDupe.ViewModels.Pages
             OnPropertyChanged(nameof(CanStartProcessing));
             ProcessCommand.NotifyCanExecuteChanged();
             UpdateStatus();
+        }
+
+        private void OnAnalysisItemsRemoved(object? sender, IReadOnlyCollection<string> removedPaths)
+        {
+            HashSet<string> removedSet = new(removedPaths, StringComparer.OrdinalIgnoreCase);
+
+            foreach (string path in removedPaths)
+            {
+                string normalizedPath = path.ToLowerInvariant();
+                _filePathToSourcesMap.Remove(normalizedPath);
+                _loadedSourceMedia.Remove(normalizedPath);
+            }
+
+            // Remove individually added files that no longer exist; folder entries stay.
+            List<InputListItem> staleFileItems = [.. InputListItems.Where(item => !item.IsFolder && removedSet.Contains(item.Path))];
+            foreach (InputListItem item in staleFileItems)
+            {
+                InputListItems.Remove(item);
+            }
         }
 
         private void MediaPathItems_CollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
@@ -458,7 +478,7 @@ namespace DeDupe.ViewModels.Pages
         [NotifyPropertyChangedFor(nameof(Status), nameof(CanNavigateToNext))]
         [NotifyCanExecuteChangedFor(nameof(NavigateToNextCommand))]
         public partial bool HasExtractedFeatures { get; set; }
-
+         
         [ObservableProperty]
         [NotifyPropertyChangedFor(nameof(Status))]
         public partial int ExtractedFeaturesCount { get; set; }
@@ -467,6 +487,8 @@ namespace DeDupe.ViewModels.Pages
         private string _currentOperation = string.Empty;
 
         private CancellationTokenSource? _processingCts;
+
+        private (string ModelPath, bool UseGpu, int BatchSize, TensorLayout Layout)? _lastModelInitSettings;
 
         public override bool CanNavigateToNext => HasExtractedFeatures;
 
@@ -509,6 +531,7 @@ namespace DeDupe.ViewModels.Pages
             if (_processingCts is not null)
             {
                 await _processingCts.CancelAsync();
+                _processingCts.Dispose();
             }
 
             _processingCts = new CancellationTokenSource();
@@ -573,8 +596,10 @@ namespace DeDupe.ViewModels.Pages
 
                 // Step 2 - Feature Extraction
 
-                // Initialize model if needed
-                if (!_featureExtractionService.IsInitialized)
+                // Initialize model if needed or if inference settings changed since the last run
+                (string, bool, int, TensorLayout) desiredModelSettings = (ModelFilePath, _settingsService.EnableGpuAcceleration, _settingsService.InferenceBatchSize, _settingsService.TensorLayout);
+
+                if (!_featureExtractionService.IsInitialized || _lastModelInitSettings != desiredModelSettings)
                 {
                     CurrentOperation = L("ConfigurationPage_Operation_InitializingModel");
                     Status = L("ConfigurationPage_Status_InitializingModel");
@@ -765,7 +790,8 @@ namespace DeDupe.ViewModels.Pages
                     int batchSize = _settingsService.InferenceBatchSize;
                     TensorLayout tensorLayout = _settingsService.TensorLayout;
                     LogFeatureExtractionModelInitializing(modelPath);
-                    await _featureExtractionService.InitializeAsync(modelPath, useGpu, batchSize, tensorLayout);
+                    await _featureExtractionService.InitializeAsync(modelPath, useGpu, batchSize, tensorLayout, (int)_settingsService.ResizeSize);
+                    _lastModelInitSettings = (modelPath, useGpu, batchSize, tensorLayout);
                     LogFeatureExtractionModelInitialized(_featureExtractionService.IsGpuEnabled);
                 }
                 else
@@ -796,6 +822,7 @@ namespace DeDupe.ViewModels.Pages
 
                 PropertyChanged -= OnOwnPropertyChanged;
                 _appStateService.SourceMediaChanged -= OnSourceMediaChanged;
+                _appStateService.AnalysisItemsRemoved -= OnAnalysisItemsRemoved;
                 InputListItems.CollectionChanged -= MediaPathItems_CollectionChanged;
                 _settingsService.ModelConfigurationChanged -= OnModelConfigurationChanged;
                 Localizer.LanguageChanged -= OnLanguageChanged;

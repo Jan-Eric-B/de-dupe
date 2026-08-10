@@ -35,8 +35,6 @@ namespace DeDupe.Services.Processing
             _settingsService = settingsService ?? throw new ArgumentNullException(nameof(settingsService));
             _borderDetectionService = borderDetectionService ?? throw new ArgumentNullException(nameof(borderDetectionService));
             _logger = logger ?? throw new ArgumentNullException(nameof(logger));
-
-            InitializeTempFolder();
         }
 
         public async Task ProcessItemsAsync(IEnumerable<AnalysisItem> items, ILocalizer localizer, IProgress<ProgressInfo>? progress = null, CancellationToken cancellationToken = default)

@@ -73,7 +73,7 @@ namespace DeDupe.Services
                 return;
             }
 
-            string successLine = string.Format(successCount == 1 ? localizer.GetLocalizedString("OperationResult_SuccessLine_One") : ("OperationResult_SuccessLine_Other"), successCount);
+            string successLine = string.Format(successCount == 1 ? localizer.GetLocalizedString("OperationResult_SuccessLine_One") : localizer.GetLocalizedString("OperationResult_SuccessLine_Other"), successCount);
 
             string failedLine = string.Format(failedCount == 1 ? localizer.GetLocalizedString("OperationResult_FailedLine_One") : localizer.GetLocalizedString("OperationResult_FailedLine_Other"), failedCount);
 

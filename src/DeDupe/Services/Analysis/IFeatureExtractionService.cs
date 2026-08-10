@@ -33,7 +33,8 @@ namespace DeDupe.Services.Analysis
         /// <summary>
         /// Loads a model and prepares the inference session. Disposes any previously loaded session.
         /// </summary>
-        Task InitializeAsync(string modelPath, bool preferGpu, int batchSize, TensorLayout tensorLayout);
+        /// <param name="fallbackInputSize">Input height/width to assume when model declares dynamic (-1) spatial dimensions.</param>
+        Task InitializeAsync(string modelPath, bool preferGpu, int batchSize, TensorLayout tensorLayout, int fallbackInputSize = BundledModelInfo.InputSize);
 
         /// <summary>
         /// Extracts feature vectors from items that have been processed.

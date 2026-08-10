@@ -434,7 +434,7 @@ namespace DeDupe.Services
             }
         }
 
-        public string TempFolderPath => UseCustomTempFolder && !string.IsNullOrEmpty(CustomTempFolderPath) ? CustomTempFolderPath : _defaultTempFolderPath;
+        public string TempFolderPath => UseCustomTempFolder && !string.IsNullOrEmpty(CustomTempFolderPath) ? Path.Combine(CustomTempFolderPath, "DeDupe", "ProcessedImages") : _defaultTempFolderPath;
 
         public event EventHandler? TempFolderPathChanged;
 

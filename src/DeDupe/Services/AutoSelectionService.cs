@@ -1,6 +1,8 @@
 ﻿using DeDupe.Enums;
 using DeDupe.Models.Analysis;
+using DeDupe.Models.Media;
 using Microsoft.Extensions.Logging;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 
@@ -97,8 +99,8 @@ namespace DeDupe.Services
         private static void ApplyKeepNewest(SimilarityGroup group)
         {
             SelectableItem? bestItem = group.SelectableItems
-                .OrderByDescending(item => item.Metadata.CreatedDate)
-                .ThenByDescending(item => item.Metadata.LastModifiedDate)
+                .OrderByDescending(GetEffectiveDate)
+                .ThenByDescending(item => item.Metadata.CreatedDate)
                 .FirstOrDefault();
 
             SelectAllExcept(group, bestItem);
@@ -107,11 +109,24 @@ namespace DeDupe.Services
         private static void ApplyKeepOldest(SimilarityGroup group)
         {
             SelectableItem? bestItem = group.SelectableItems
-                .OrderBy(item => item.Metadata.CreatedDate)
-                .ThenByDescending(item => item.Metadata.LastModifiedDate)
+                .OrderBy(GetEffectiveDate)
+                .ThenBy(item => item.Metadata.CreatedDate)
                 .FirstOrDefault();
 
             SelectAllExcept(group, bestItem);
+        }
+
+        /// <summary>
+        /// Date used for newest/oldest strategies. Prefers EXIF capture date when loaded;
+        /// </summary>
+        private static DateTime GetEffectiveDate(SelectableItem item)
+        {
+            if (item.Metadata is ImageMetadata { DateTaken: not null } imageMetadata)
+            {
+                return imageMetadata.DateTaken.Value;
+            }
+
+            return item.Metadata.LastModifiedDate;
         }
 
         private static void ApplyKeepLargestFileSize(SimilarityGroup group)

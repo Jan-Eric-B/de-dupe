@@ -1080,10 +1080,10 @@
     <value>Select a model file...</value>
   </data>
   <data name="OperationResult_Title" xml:space="preserve">
-    <value>✗ {0} files failed</value>
+    <value>{0} Completed</value>
   </data>
   <data name="OperationResult_Summary" xml:space="preserve">
-    <value>✗ {0} file failed</value>
+    <value>Completed with some issues:</value>
   </data>
   <data name="OperationResult_SuccessLine_One" xml:space="preserve">
     <value>✓ {0} file succeeded</value>
@@ -1092,9 +1092,15 @@
     <value>✓ {0} files succeeded</value>
   </data>
   <data name="OperationResult_FailedLine_One" xml:space="preserve">
-    <value>{0} Completed</value>
+    <value>✗ {0} file failed</value>
   </data>
   <data name="OperationResult_FailedLine_Other" xml:space="preserve">
-    <value>Completed with some issues:</value>
+    <value>✗ {0} files failed</value>
+  </data>
+  <data name="App_UnhandledError_Title" xml:space="preserve">
+    <value>Unexpected Error</value>
+  </data>
+  <data name="App_UnhandledError_Message" xml:space="preserve">
+    <value>An unexpected error occurred and was written to the log. The app will try to continue, but restarting it is recommended. {0}</value>
   </data>
 </root>

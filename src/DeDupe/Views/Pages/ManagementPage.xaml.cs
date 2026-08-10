@@ -770,8 +770,7 @@ namespace DeDupe.Views.Pages
 
         private void PrepareBatchFolder(int groupId, List<string> filePaths, string targetFilePath, out string targetTempPath)
         {
-            string baseTempDir = Path.Combine(Path.GetTempPath(), "DeDupe", "BatchView");
-            string groupFolder = Path.Combine(baseTempDir, $"Group_{groupId}");
+            string groupFolder = Path.Combine(Constants.TempFolders.BatchViewPath, $"Group_{groupId}");
 
             // Clean up existing folder for this group to avoid stale files
             if (Directory.Exists(groupFolder))

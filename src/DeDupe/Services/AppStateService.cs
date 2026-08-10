@@ -145,16 +145,12 @@ namespace DeDupe.Services
             }
 
             // Remove items
-            foreach (AnalysisItem item in itemsToRemove)
-            {
-                _analysisItems.Remove(item);
+            HashSet<AnalysisItem> removeSet = [.. itemsToRemove];
+            _analysisItems.RemoveAll(removeSet.Contains);
 
-                // Also remove from source media
-                if (!_analysisItems.Any(a => a.Source.Id == item.Source.Id))
-                {
-                    _sourceMedia.Remove(item.Source);
-                }
-            }
+            HashSet<Guid> removedSourceIds = [.. itemsToRemove.Select(item => item.Source.Id)];
+            HashSet<Guid> remainingSourceIds = [.. _analysisItems.Select(item => item.SourceId)];
+            _sourceMedia.RemoveAll(source => removedSourceIds.Contains(source.Id) && !remainingSourceIds.Contains(source.Id));
 
             LogAnalysisItemsRemoved(itemsToRemove.Count, _analysisItems.Count);
 
@@ -172,10 +168,16 @@ namespace DeDupe.Services
             ExtractedFeaturesChanged?.Invoke(this, EventArgs.Empty);
             SourceMediaChanged?.Invoke(this, EventArgs.Empty);
 
+            List<string> removedPaths = [.. itemsToRemove.Select(item => item.Source.Metadata.FilePath).Distinct(StringComparer.OrdinalIgnoreCase)];
+            AnalysisItemsRemoved?.Invoke(this, removedPaths);
+
             return itemsToRemove.Count;
         }
 
         public event EventHandler? AnalysisItemsChanged;
+
+        /// <inheritdoc/>
+        public event EventHandler<IReadOnlyCollection<string>>? AnalysisItemsRemoved;
 
         #endregion Analysis Items
 

@@ -71,7 +71,7 @@ namespace DeDupe.Services.Analysis
 
         #region Initialization
 
-        public async Task InitializeAsync(string modelPath, bool preferGpu, int batchSize, TensorLayout tensorLayout)
+        public async Task InitializeAsync(string modelPath, bool preferGpu, int batchSize, TensorLayout tensorLayout, int fallbackInputSize = BundledModelInfo.InputSize)
         {
             if (string.IsNullOrEmpty(modelPath))
             {
@@ -96,6 +96,8 @@ namespace DeDupe.Services.Analysis
                 _modelPath = modelPath;
 
                 await Task.Run(ExtractModelMetadata);
+
+                ApplyDynamicDimensionFallback(fallbackInputSize);
 
                 // Use models fixed batch dimension
                 if (_inputDimensions != null && _inputDimensions.Length >= 4 && _inputDimensions[0] >= 1)
@@ -179,6 +181,40 @@ namespace DeDupe.Services.Analysis
                 _outputName = firstOutput.Key;
 
                 LogModelOutputMetadata(_outputName);
+            }
+        }
+
+        /// <summary>
+        /// Models exported with dynamic (-1) dimensions cannot be used for buffer allocation.
+        /// Substitute fixed values: 3 channels and configured resize size for height/width.
+        /// </summary>
+        private void ApplyDynamicDimensionFallback(int fallbackInputSize)
+        {
+            if (_inputDimensions == null || _inputDimensions.Length < 4 || fallbackInputSize <= 0)
+            {
+                return;
+            }
+
+            int channelsIndex = _tensorLayout == TensorLayout.NCHW ? 1 : 3;
+            int heightIndex = _tensorLayout == TensorLayout.NCHW ? 2 : 1;
+            int widthIndex = _tensorLayout == TensorLayout.NCHW ? 3 : 2;
+
+            if (_inputDimensions[channelsIndex] <= 0)
+            {
+                LogDynamicDimensionFallback("channels", 3);
+                _inputDimensions[channelsIndex] = 3;
+            }
+
+            if (_inputDimensions[heightIndex] <= 0)
+            {
+                LogDynamicDimensionFallback("height", fallbackInputSize);
+                _inputDimensions[heightIndex] = fallbackInputSize;
+            }
+
+            if (_inputDimensions[widthIndex] <= 0)
+            {
+                LogDynamicDimensionFallback("width", fallbackInputSize);
+                _inputDimensions[widthIndex] = fallbackInputSize;
             }
         }
 
@@ -467,36 +503,60 @@ namespace DeDupe.Services.Analysis
 
         private static void FillTensorFromImage(DenseTensor<float> tensor, int batchIndex, Image<Rgb24> image, int height, int width, NormalizationSettingsFloat normalization, TensorLayout layout)
         {
-            // Inverse std
+            float meanR = normalization.MeanR;
+            float meanG = normalization.MeanG;
+            float meanB = normalization.MeanB;
             float invStdR = normalization.InvStdR;
             float invStdG = normalization.InvStdG;
             float invStdB = normalization.InvStdB;
 
-            for (int y = 0; y < height; y++)
+            image.ProcessPixelRows(accessor =>
             {
-                for (int x = 0; x < width; x++)
+                Span<float> buffer = tensor.Buffer.Span;
+
+                if (layout == TensorLayout.NCHW)
                 {
-                    Rgb24 pixel = image[x, y];
+                    // [N, C, H, W]: offset = ((n * C + c) * H + y) * W + x
+                    int channels = tensor.Dimensions[1];
+                    int planeSize = height * width;
+                    int batchOffset = batchIndex * channels * planeSize;
 
-                    // Normalize to [0, 1] then apply normalization
-                    float r = (pixel.R / 255.0f - normalization.MeanR) * invStdR;
-                    float g = (pixel.G / 255.0f - normalization.MeanG) * invStdG;
-                    float b = (pixel.B / 255.0f - normalization.MeanB) * invStdB;
+                    for (int y = 0; y < height; y++)
+                    {
+                        Span<Rgb24> row = accessor.GetRowSpan(y);
+                        int rowOffset = batchOffset + y * width;
 
-                    if (layout == TensorLayout.NCHW)
-                    {
-                        tensor[batchIndex, 0, y, x] = r;
-                        tensor[batchIndex, 1, y, x] = g;
-                        tensor[batchIndex, 2, y, x] = b;
-                    }
-                    else
-                    {
-                        tensor[batchIndex, y, x, 0] = r;
-                        tensor[batchIndex, y, x, 1] = g;
-                        tensor[batchIndex, y, x, 2] = b;
+                        for (int x = 0; x < width; x++)
+                        {
+                            Rgb24 pixel = row[x];
+                            buffer[rowOffset + x] = (pixel.R / 255.0f - meanR) * invStdR;
+                            buffer[rowOffset + planeSize + x] = (pixel.G / 255.0f - meanG) * invStdG;
+                            buffer[rowOffset + 2 * planeSize + x] = (pixel.B / 255.0f - meanB) * invStdB;
+                        }
                     }
                 }
-            }
+                else
+                {
+                    // [N, H, W, C]: offset = ((n * H + y) * W + x) * C + c
+                    int channels = tensor.Dimensions[3];
+                    int batchOffset = batchIndex * height * width * channels;
+
+                    for (int y = 0; y < height; y++)
+                    {
+                        Span<Rgb24> row = accessor.GetRowSpan(y);
+                        int rowOffset = batchOffset + y * width * channels;
+
+                        for (int x = 0; x < width; x++)
+                        {
+                            Rgb24 pixel = row[x];
+                            int pixelOffset = rowOffset + x * channels;
+                            buffer[pixelOffset] = (pixel.R / 255.0f - meanR) * invStdR;
+                            buffer[pixelOffset + 1] = (pixel.G / 255.0f - meanG) * invStdG;
+                            buffer[pixelOffset + 2] = (pixel.B / 255.0f - meanB) * invStdB;
+                        }
+                    }
+                }
+            });
         }
 
         private async Task ProcessItemsIndividuallyAsync(List<AnalysisItem> items, NormalizationSettingsFloat normalization, CancellationToken ct)
@@ -604,6 +664,9 @@ namespace DeDupe.Services.Analysis
 
         [LoggerMessage(Level = LogLevel.Debug, Message = "Model batch dimension {ModelBatchSize} smaller than configured {ConfiguredBatchSize}, overriding")]
         private partial void LogBatchSizeOverridden(int modelBatchSize, int configuredBatchSize);
+
+        [LoggerMessage(Level = LogLevel.Information, Message = "Model input {DimensionName} is dynamic, assuming {FallbackValue}")]
+        private partial void LogDynamicDimensionFallback(string dimensionName, int fallbackValue);
 
         [LoggerMessage(Level = LogLevel.Debug, Message = "Model input: {InputName}, dimensions: [{Dimensions}]")]
         private partial void LogModelInputMetadata(string inputName, string dimensions);

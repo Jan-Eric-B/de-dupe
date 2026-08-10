@@ -145,6 +145,7 @@ namespace DeDupe.ViewModels.Pages
             if (_analysisCts is not null)
             {
                 await _analysisCts.CancelAsync();
+                _analysisCts.Dispose();
             }
 
             _analysisCts = new CancellationTokenSource();

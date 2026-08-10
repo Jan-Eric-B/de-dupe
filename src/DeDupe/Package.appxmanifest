@@ -9,7 +9,7 @@
   <Identity
   	Name="DeDupe.DeDupe-ImageDuplicateFinder"
   	Publisher="CN=4EB8B421-4EE9-470A-8A8D-54E0C4F44E0C"
-  	Version="1.0.1.0" />
+  	Version="1.0.3.0" />
   
   <Properties>
   	<DisplayName>DeDupe - Image Duplicate Finder</DisplayName>

@@ -51,6 +51,8 @@ namespace DeDupe.Services
 
         event EventHandler? AnalysisItemsChanged;
 
+        event EventHandler<IReadOnlyCollection<string>>? AnalysisItemsRemoved;
+
         #endregion Analysis Items
 
         #region Processing State

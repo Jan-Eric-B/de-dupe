@@ -11,6 +11,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Documents;
 using Serilog;
 using Serilog.Events;
@@ -41,8 +42,7 @@ namespace DeDupe
         {
             InitializeComponent();
 
-            string logPath = ApplicationData.Current.LocalSettings.Values["LogFolderPath"] as string ?? Path.Combine(ApplicationData.Current.LocalCacheFolder.Path, "Logs");
-            logPath = Path.Combine(logPath, "dedupe-.log");
+            string logPath = Path.Combine(ApplicationData.Current.LocalCacheFolder.Path, "Logs", "dedupe-.log");
 
             LoggerConfiguration? logConfig = new LoggerConfiguration()
                 .MinimumLevel.Debug()
@@ -79,6 +79,8 @@ namespace DeDupe
             };
 
             UnhandledException += App_UnhandledException;
+            AppDomain.CurrentDomain.UnhandledException += CurrentDomain_UnhandledException;
+            TaskScheduler.UnobservedTaskException += TaskScheduler_UnobservedTaskException;
 
 #if DEBUG
             DebugSettings.BindingFailed += DebugSettings_BindingFailed;
@@ -112,8 +114,8 @@ namespace DeDupe
             services.AddSingleton<IFileOperationService, FileOperationService>();
 
             // Image Processing
-            services.AddTransient<IBorderDetectionService, BorderDetectionService>();
-            services.AddTransient<IImageProcessingService, ImageProcessingService>();
+            services.AddSingleton<IBorderDetectionService, BorderDetectionService>();
+            services.AddSingleton<IImageProcessingService, ImageProcessingService>();
 
             // Model Management
             services.AddSingleton<IBundledModelService, BundledModelService>();
@@ -189,8 +191,7 @@ namespace DeDupe
             _logger = _serviceProvider.GetRequiredService<ILogger<App>>();
             LogApplicationStarted();
 
-            // Resolve the localizer to ensure it's built before any UI loads.
-            // The DI factory handles all initialization (loading dictionaries, setting language, etc.).
+            _ = Task.Run(CleanupBatchViewFolder);
             _ = _serviceProvider.GetRequiredService<ILocalizer>();
 
             IThemeService themeService = _serviceProvider.GetRequiredService<IThemeService>();
@@ -219,6 +220,8 @@ namespace DeDupe
             _settingsWindow?.Close();
             _settingsWindow = null;
 
+            CleanupBatchViewFolder();
+
             await _host.StopAsync();
 
             _host.Dispose();
@@ -230,6 +233,8 @@ namespace DeDupe
 
         #region Exception Handling
 
+        private bool _isCrashDialogShowing;
+
         private void App_UnhandledException(object sender, Microsoft.UI.Xaml.UnhandledExceptionEventArgs e)
         {
             LogUnhandledException(e.Exception);
@@ -237,8 +242,76 @@ namespace DeDupe
             Debug.WriteLine($"Unhandled Exception: {e.Exception.Message}");
             Debug.WriteLine($"Stack Trace: {e.Exception.StackTrace}");
 
-            // Prevent debugger break
             e.Handled = true;
+            ShowCrashDialog(e.Exception);
+        }
+
+        private void ShowCrashDialog(Exception exception)
+        {
+            if (_isCrashDialogShowing)
+            {
+                return;
+            }
+
+            try
+            {
+                XamlRoot? xamlRoot = Window?.Content?.XamlRoot;
+                if (xamlRoot is null)
+                {
+                    return;
+                }
+
+                ILocalizer localizer = _serviceProvider.GetRequiredService<ILocalizer>();
+
+                ContentDialog dialog = new()
+                {
+                    Title = localizer.GetLocalizedString("App_UnhandledError_Title"),
+                    Content = string.Format(localizer.GetLocalizedString("App_UnhandledError_Message"), exception.Message),
+                    CloseButtonText = "OK",
+                    XamlRoot = xamlRoot
+                };
+
+                _isCrashDialogShowing = true;
+                _ = ShowCrashDialogCoreAsync(dialog);
+            }
+            catch (Exception dialogEx)
+            {
+                _isCrashDialogShowing = false;
+                Log.Warning(dialogEx, "Failed to show crash dialog");
+            }
+        }
+
+        private async Task ShowCrashDialogCoreAsync(ContentDialog dialog)
+        {
+            try
+            {
+                await dialog.ShowAsync();
+            }
+            catch (Exception ex)
+            {
+                Log.Warning(ex, "Failed to show crash dialog");
+            }
+            finally
+            {
+                _isCrashDialogShowing = false;
+            }
+        }
+
+        private static void CurrentDomain_UnhandledException(object sender, System.UnhandledExceptionEventArgs e)
+        {
+            // Background thread crash
+            if (e.ExceptionObject is Exception ex)
+            {
+                Log.Fatal(ex, "Fatal exception on background thread, process is terminating");
+            }
+
+            Log.CloseAndFlush();
+        }
+
+        private static void TaskScheduler_UnobservedTaskException(object? sender, UnobservedTaskExceptionEventArgs e)
+        {
+            Log.Error(e.Exception, "Unobserved task exception");
+            e.SetObserved();
         }
 
 #if DEBUG
@@ -252,6 +325,25 @@ namespace DeDupe
 #endif
 
         #endregion Exception Handling
+
+        #region Temp Cleanup
+
+        private static void CleanupBatchViewFolder()
+        {
+            try
+            {
+                if (Directory.Exists(Constants.TempFolders.BatchViewPath))
+                {
+                    Directory.Delete(Constants.TempFolders.BatchViewPath, true);
+                }
+            }
+            catch (Exception ex)
+            {
+                Log.Warning(ex, "Batch view temp folder cleanup failed");
+            }
+        }
+
+        #endregion Temp Cleanup
 
         #region Logging
 

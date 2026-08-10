@@ -6,6 +6,9 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Runtime.InteropServices;
+using System.Runtime.InteropServices.Marshalling;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace DeDupe.Services
@@ -214,47 +217,9 @@ namespace DeDupe.Services
 
             try
             {
-                FileOperationResult result = await Task.Run(() =>
-                {
-                    int success = 0;
-                    int fail = 0;
-                    List<string> deleted = [];
-                    List<string> failed = [];
-
-                    foreach (string filePath in filePaths)
-                    {
-                        try
-                        {
-                            if (!File.Exists(filePath))
-                            {
-                                LogFileNotFoundForDeletion(filePath);
-                                fail++;
-                                failed.Add(filePath);
-                                continue;
-                            }
-
-                            if (permanentDelete)
-                            {
-                                File.Delete(filePath);
-                            }
-                            else
-                            {
-                                FileSystem.DeleteFile(filePath, UIOption.OnlyErrorDialogs, RecycleOption.SendToRecycleBin);
-                            }
-
-                            success++;
-                            deleted.Add(filePath);
-                        }
-                        catch (Exception ex)
-                        {
-                            LogFileDeletionFailed(ex, filePath);
-                            fail++;
-                            failed.Add(filePath);
-                        }
-                    }
-
-                    return new FileOperationResult(success, fail, deleted, failed);
-                });
+                FileOperationResult result = permanentDelete
+                    ? await Task.Run(() => DeletePermanently(filePaths))
+                    : await Task.Run(() => DeleteToRecycleBinAsync(filePaths));
 
                 LogDeletionCompleted(permanentDelete, result.SuccessCount, result.FailedCount);
                 return result;
@@ -265,6 +230,181 @@ namespace DeDupe.Services
                 return new FileOperationResult(0, filePaths.Count, [], [.. filePaths]);
             }
         }
+
+        private FileOperationResult DeletePermanently(IReadOnlyList<string> filePaths)
+        {
+            List<string> deleted = [];
+            List<string> failed = [];
+
+            foreach (string filePath in filePaths)
+            {
+                try
+                {
+                    if (!File.Exists(filePath))
+                    {
+                        LogFileNotFoundForDeletion(filePath);
+                        failed.Add(filePath);
+                        continue;
+                    }
+
+                    File.Delete(filePath);
+                    deleted.Add(filePath);
+                }
+                catch (Exception ex)
+                {
+                    LogFileDeletionFailed(ex, filePath);
+                    failed.Add(filePath);
+                }
+            }
+
+            return new FileOperationResult(deleted.Count, failed.Count, deleted, failed);
+        }
+
+        private async Task<FileOperationResult> DeleteToRecycleBinAsync(IReadOnlyList<string> filePaths)
+        {
+            List<string> deleted = [];
+            List<string> failed = [];
+            List<string> existing = [];
+
+            foreach (string filePath in filePaths)
+            {
+                if (File.Exists(filePath))
+                {
+                    existing.Add(filePath);
+                }
+                else
+                {
+                    LogFileNotFoundForDeletion(filePath);
+                    failed.Add(filePath);
+                }
+            }
+
+            if (existing.Count > 0)
+            {
+                // Recycle everything in a single shell transaction.
+                try
+                {
+                    await RunOnStaThreadAsync(() => RecycleBatch(existing));
+                }
+                catch (Exception ex)
+                {
+                    LogBatchRecycleFailed(ex, existing.Count);
+                }
+
+                foreach (string filePath in existing)
+                {
+                    if (!File.Exists(filePath))
+                    {
+                        deleted.Add(filePath);
+                        continue;
+                    }
+
+                    try
+                    {
+                        FileSystem.DeleteFile(filePath, UIOption.OnlyErrorDialogs, RecycleOption.SendToRecycleBin);
+                        deleted.Add(filePath);
+                    }
+                    catch (Exception ex)
+                    {
+                        LogFileDeletionFailed(ex, filePath);
+                        failed.Add(filePath);
+                    }
+                }
+            }
+
+            return new FileOperationResult(deleted.Count, failed.Count, deleted, failed);
+        }
+
+        #region Recycle Bin COM Interop
+
+        private const uint CLSCTX_INPROC_SERVER = 1;
+
+        private const uint FOF_SILENT = 0x0004;
+        private const uint FOF_NOCONFIRMATION = 0x0010;
+        private const uint FOF_ALLOWUNDO = 0x0040;
+        private const uint FOF_NOERRORUI = 0x0400;
+        private const uint FOFX_RECYCLEONDELETE = 0x00080000;
+
+        private static readonly StrategyBasedComWrappers _comWrappers = new();
+        private static readonly Guid CLSID_FileOperation = new("3ad05575-8857-4850-9277-11b85bdb8e09");
+
+        /// <summary>
+        /// Deletes all files to recycle bin in one <c>IFileOperation</c> transaction.
+        /// </summary>
+        private static void RecycleBatch(IReadOnlyList<string> filePaths)
+        {
+            Guid clsid = CLSID_FileOperation;
+            Guid iid = typeof(IFileOperation).GUID;
+
+            int hr = CoCreateInstance(in clsid, 0, CLSCTX_INPROC_SERVER, in iid, out nint operationPtr);
+            ThrowIfFailed(hr);
+
+            IFileOperation operation = (IFileOperation)_comWrappers.GetOrCreateObjectForComInstance(operationPtr, CreateObjectFlags.None);
+            Marshal.Release(operationPtr);
+
+            ThrowIfFailed(operation.SetOperationFlags(FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_SILENT | FOF_NOERRORUI | FOFX_RECYCLEONDELETE));
+
+            Guid shellItemIid = typeof(IShellItem).GUID;
+
+            foreach (string filePath in filePaths)
+            {
+                // Files that cannot be resolved are skipped-
+                hr = SHCreateItemFromParsingName(filePath, 0, in shellItemIid, out nint itemPtr);
+                if (hr < 0 || itemPtr == 0)
+                {
+                    continue;
+                }
+
+                IShellItem shellItem = (IShellItem)_comWrappers.GetOrCreateObjectForComInstance(itemPtr, CreateObjectFlags.None);
+                Marshal.Release(itemPtr);
+
+                operation.DeleteItem(shellItem, 0);
+            }
+
+            ThrowIfFailed(operation.PerformOperations());
+        }
+
+        private static Task RunOnStaThreadAsync(Action action)
+        {
+            TaskCompletionSource tcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+            Thread thread = new(() =>
+            {
+                try
+                {
+                    action();
+                    tcs.SetResult();
+                }
+                catch (Exception ex)
+                {
+                    tcs.SetException(ex);
+                }
+            })
+            {
+                IsBackground = true
+            };
+
+            thread.SetApartmentState(ApartmentState.STA);
+            thread.Start();
+
+            return tcs.Task;
+        }
+
+        private static void ThrowIfFailed(int hr)
+        {
+            if (hr < 0)
+            {
+                Marshal.ThrowExceptionForHR(hr);
+            }
+        }
+
+        [LibraryImport("ole32.dll")]
+        private static partial int CoCreateInstance(in Guid rclsid, nint pUnkOuter, uint dwClsContext, in Guid riid, out nint ppv);
+
+        [LibraryImport("shell32.dll", StringMarshalling = StringMarshalling.Utf16)]
+        private static partial int SHCreateItemFromParsingName(string pszPath, nint pbc, in Guid riid, out nint ppv);
+
+        #endregion Recycle Bin COM Interop
 
         #region Logging
 
@@ -295,6 +435,9 @@ namespace DeDupe.Services
         [LoggerMessage(Level = LogLevel.Error, Message = "Deletion operation aborted")]
         private partial void LogDeletionAborted(Exception ex);
 
+        [LoggerMessage(Level = LogLevel.Warning, Message = "Batched recycle-bin delete failed for {FileCount} files, falling back to per-file deletion")]
+        private partial void LogBatchRecycleFailed(Exception ex, int fileCount);
+
         [LoggerMessage(Level = LogLevel.Warning, Message = "File not found for deletion: {FilePath}")]
         private partial void LogFileNotFoundForDeletion(string filePath);
 
@@ -302,5 +445,42 @@ namespace DeDupe.Services
         private partial void LogFileDeletionFailed(Exception ex, string filePath);
 
         #endregion Logging
+    }
+
+    [GeneratedComInterface(StringMarshalling = StringMarshalling.Utf16)]
+    [Guid("43826d1e-e718-42ee-bc55-a1e261c37bfe")]
+    internal partial interface IShellItem
+    {
+        [PreserveSig] int BindToHandler(nint pbc, in Guid bhid, in Guid riid, out nint ppv);
+        [PreserveSig] int GetParent(out nint ppsi);
+        [PreserveSig] int GetDisplayName(int sigdnName, out nint ppszName);
+        [PreserveSig] int GetAttributes(uint sfgaoMask, out uint psfgaoAttribs);
+        [PreserveSig] int Compare(nint psi, uint hint, out int piOrder);
+    }
+
+    [GeneratedComInterface(StringMarshalling = StringMarshalling.Utf16)]
+    [Guid("947aab5f-0a5c-4c13-b4d6-4bf7836fc9f8")]
+    internal partial interface IFileOperation
+    {
+        [PreserveSig] int Advise(nint pfops, out uint pdwCookie);
+        [PreserveSig] int Unadvise(uint dwCookie);
+        [PreserveSig] int SetOperationFlags(uint dwOperationFlags);
+        [PreserveSig] int SetProgressMessage(string pszMessage);
+        [PreserveSig] int SetProgressDialog(nint popd);
+        [PreserveSig] int SetProperties(nint pproparray);
+        [PreserveSig] int SetOwnerWindow(nint hwndOwner);
+        [PreserveSig] int ApplyPropertiesToItem(IShellItem psiItem);
+        [PreserveSig] int ApplyPropertiesToItems(nint punkItems);
+        [PreserveSig] int RenameItem(IShellItem psiItem, string pszNewName, nint pfopsItem);
+        [PreserveSig] int RenameItems(nint pUnkItems, string pszNewName);
+        [PreserveSig] int MoveItem(IShellItem psiItem, IShellItem psiDestinationFolder, string? pszNewName, nint pfopsItem);
+        [PreserveSig] int MoveItems(nint punkItems, IShellItem psiDestinationFolder);
+        [PreserveSig] int CopyItem(IShellItem psiItem, IShellItem psiDestinationFolder, string? pszCopyName, nint pfopsItem);
+        [PreserveSig] int CopyItems(nint punkItems, IShellItem psiDestinationFolder);
+        [PreserveSig] int DeleteItem(IShellItem psiItem, nint pfopsItem);
+        [PreserveSig] int DeleteItems(nint punkItems);
+        [PreserveSig] int NewItem(IShellItem psiDestinationFolder, uint dwFileAttributes, string pszName, string? pszTemplateName, nint pfopsItem);
+        [PreserveSig] int PerformOperations();
+        [PreserveSig] int GetAnyOperationsAborted([MarshalAs(UnmanagedType.Bool)] out bool pfAnyOperationsAborted);
     }
 }

@@ -1076,10 +1076,10 @@
     <value>Modelldatei auswählen...</value>
   </data>
   <data name="OperationResult_FailedLine_One" xml:space="preserve">
-    <value>{0} abgeschlossen</value>
+    <value>✗ {0} Datei fehlgeschlagen</value>
   </data>
   <data name="OperationResult_FailedLine_Other" xml:space="preserve">
-    <value>Mit einigen Problemen abgeschlossen:</value>
+    <value>✗ {0} Dateien fehlgeschlagen</value>
   </data>
   <data name="OperationResult_SuccessLine_One" xml:space="preserve">
     <value>✓ {0} Datei erfolgreich</value>
@@ -1088,9 +1088,15 @@
     <value>✓ {0} Dateien erfolgreich</value>
   </data>
   <data name="OperationResult_Summary" xml:space="preserve">
-    <value>✗ {0} Datei fehlgeschlagen</value>
+    <value>Mit einigen Problemen abgeschlossen:</value>
   </data>
   <data name="OperationResult_Title" xml:space="preserve">
-    <value>✗ {0} Dateien fehlgeschlagen</value>
+    <value>{0} abgeschlossen</value>
+  </data>
+  <data name="App_UnhandledError_Title" xml:space="preserve">
+    <value>Unerwarteter Fehler</value>
+  </data>
+  <data name="App_UnhandledError_Message" xml:space="preserve">
+    <value>Ein unerwarteter Fehler ist aufgetreten und wurde protokolliert. Die App versucht fortzufahren, ein Neustart wird jedoch empfohlen. {0}</value>
   </data>
 </root>

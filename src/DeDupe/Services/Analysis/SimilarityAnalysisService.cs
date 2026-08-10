@@ -38,7 +38,7 @@ namespace DeDupe.Services.Analysis
                 progress?.Report(new ProgressInfo(0, 100, localizer.GetLocalizedString("SimilarityAnalysis_Progress_BuildingMatrix")));
 
                 // Build similarity matrix
-                double[,] similarityMatrix = await Task.Run(() => CalculateSimilarityMatrix(itemList, localizer, progress, cancellationToken), cancellationToken);
+                float[,] similarityMatrix = await Task.Run(() => CalculateSimilarityMatrix(itemList, localizer, progress, cancellationToken), cancellationToken);
 
                 // Hierarchical clustering (returns only duplicate groups, not singletons)
                 progress?.Report(new ProgressInfo(70, 100, localizer.GetLocalizedString("SimilarityAnalysis_Progress_Clustering")));
@@ -81,10 +81,21 @@ namespace DeDupe.Services.Analysis
                 throw new ArgumentException("Feature vectors must have the same length");
             }
 
+            double magA = Math.Sqrt(CalculateDotProduct(vectorA, vectorA));
+            double magB = Math.Sqrt(CalculateDotProduct(vectorB, vectorB));
+
+            if (magA == 0.0 || magB == 0.0)
+            {
+                return 0.0;
+            }
+
+            return CalculateDotProduct(vectorA, vectorB) / (magA * magB);
+        }
+
+        private static float CalculateDotProduct(float[] vectorA, float[] vectorB)
+        {
             int length = vectorA.Length;
             float dotProduct = 0f;
-            float magnitudeA = 0f;
-            float magnitudeB = 0f;
 
             int i = 0;
 
@@ -93,8 +104,6 @@ namespace DeDupe.Services.Analysis
             if (Vector.IsHardwareAccelerated && length >= vectorSize)
             {
                 Vector<float> sumDot = Vector<float>.Zero;
-                Vector<float> sumA = Vector<float>.Zero;
-                Vector<float> sumB = Vector<float>.Zero;
 
                 int lastBlockIndex = length - (length % vectorSize);
 
@@ -104,38 +113,25 @@ namespace DeDupe.Services.Analysis
                     Vector<float> vb = new(vectorB, i);
 
                     sumDot += va * vb;
-                    sumA += va * va;
-                    sumB += vb * vb;
                 }
 
                 dotProduct = Vector.Dot(sumDot, Vector<float>.One);
-                magnitudeA = Vector.Dot(sumA, Vector<float>.One);
-                magnitudeB = Vector.Dot(sumB, Vector<float>.One);
             }
 
             // Scalar remainder
             for (; i < length; i++)
             {
                 dotProduct += vectorA[i] * vectorB[i];
-                magnitudeA += vectorA[i] * vectorA[i];
-                magnitudeB += vectorB[i] * vectorB[i];
             }
 
-            double magA = Math.Sqrt(magnitudeA);
-            double magB = Math.Sqrt(magnitudeB);
-
-            if (magA == 0.0 || magB == 0.0)
-            {
-                return 0.0;
-            }
-
-            return dotProduct / (magA * magB);
+            return dotProduct;
         }
 
-        private double[,] CalculateSimilarityMatrix(List<AnalysisItem> items, ILocalizer localizer, IProgress<ProgressInfo>? progress, CancellationToken cancellationToken)
+        private float[,] CalculateSimilarityMatrix(List<AnalysisItem> items, ILocalizer localizer, IProgress<ProgressInfo>? progress, CancellationToken cancellationToken)
         {
             int count = items.Count;
-            double[,] matrix = new double[count, count];
+
+            float[,] matrix = new float[count, count];
 
             long totalComparisons = (long)count * (count - 1) / 2;
             Stopwatch stopwatch = Stopwatch.StartNew();
@@ -146,35 +142,43 @@ namespace DeDupe.Services.Analysis
             int completedRows = 0;
             int lastReportedPercentage = -1;
 
-            // Pre-extract source IDs for fast lookup
+            // Pre-extract source IDs and vector magnitudes
             Guid[] sourceIds = new Guid[count];
+            float[] vectorNorms = new float[count];
             for (int i = 0; i < count; i++)
             {
                 sourceIds[i] = items[i].SourceId;
+                vectorNorms[i] = (float)Math.Sqrt(CalculateDotProduct(items[i].FeatureVector!, items[i].FeatureVector!));
             }
 
             // Parallel row computation for the upper triangle
             Parallel.For(0, count, new ParallelOptions { CancellationToken = cancellationToken }, i =>
             {
-                matrix[i, i] = 1.0;
+                matrix[i, i] = 1.0f;
 
                 float[] vectorI = items[i].FeatureVector!;
                 Guid sourceI = sourceIds[i];
+                float normI = vectorNorms[i];
 
                 for (int j = i + 1; j < count; j++)
                 {
+                    float similarity;
+
                     if (sourceI == sourceIds[j])
                     {
                         // Same source (video frames) - no similarity
-                        matrix[i, j] = 0.0;
-                        matrix[j, i] = 0.0;
+                        similarity = 0f;
                     }
                     else
                     {
-                        double similarity = CalculateCosineSimilarity(vectorI, items[j].FeatureVector!);
-                        matrix[i, j] = similarity;
-                        matrix[j, i] = similarity;
+                        float normProduct = normI * vectorNorms[j];
+                        similarity = normProduct > 0f
+                            ? CalculateDotProduct(vectorI, items[j].FeatureVector!) / normProduct
+                            : 0f;
                     }
+
+                    matrix[i, j] = similarity;
+                    matrix[j, i] = similarity;
                 }
 
                 int done = Interlocked.Increment(ref completedRows);
@@ -197,7 +201,7 @@ namespace DeDupe.Services.Analysis
         /// This reduces the naive O(N³) approach to O(N² log N) by maintaining a sorted
         /// set of candidate merges instead of rescanning all pairs each iteration.
         /// </summary>
-        private List<SimilarityGroup> PerformHierarchicalClustering(List<AnalysisItem> items, double[,] similarityMatrix, double similarityThreshold, ILocalizer localizer, IProgress<ProgressInfo>? progress, CancellationToken cancellationToken)
+        private List<SimilarityGroup> PerformHierarchicalClustering(List<AnalysisItem> items, float[,] similarityMatrix, double similarityThreshold, ILocalizer localizer, IProgress<ProgressInfo>? progress, CancellationToken cancellationToken)
         {
             int count = items.Count;
 
@@ -356,7 +360,7 @@ namespace DeDupe.Services.Analysis
             return false;
         }
 
-        private static double CalculateClusterSimilarity(List<int> groupA, List<int> groupB, double[,] similarityMatrix)
+        private static double CalculateClusterSimilarity(List<int> groupA, List<int> groupB, float[,] similarityMatrix)
         {
             double totalSimilarity = 0.0;
             int pairCount = 0;
@@ -373,7 +377,7 @@ namespace DeDupe.Services.Analysis
             return pairCount > 0 ? totalSimilarity / pairCount : 0.0;
         }
 
-        private static void CalculateClusterStatistics(List<SimilarityGroup> groups, List<AnalysisItem> originalItems, double[,] similarityMatrix)
+        private static void CalculateClusterStatistics(List<SimilarityGroup> groups, List<AnalysisItem> originalItems, float[,] similarityMatrix)
         {
             Dictionary<AnalysisItem, int> indexMap = [];
             for (int i = 0; i < originalItems.Count; i++)
