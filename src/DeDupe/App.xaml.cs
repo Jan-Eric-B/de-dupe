@@ -34,7 +34,7 @@ namespace DeDupe
 
         private readonly IServiceProvider _serviceProvider;
         private readonly IHost _host;
-        private ILogger<App>? _logger;
+        private readonly ILogger<App> _logger;
 
         private SettingsWindow? _settingsWindow;
 
@@ -66,6 +66,9 @@ namespace DeDupe
                 .Build();
 
             _serviceProvider = _host.Services;
+
+            // Resolve before the exception handlers below are registered, so they can always log.
+            _logger = _serviceProvider.GetRequiredService<ILogger<App>>();
 
             // Configure ImageSharp memory pool and concurrent operations.
             ISettingsService settingsService = _serviceProvider.GetRequiredService<ISettingsService>();
@@ -188,7 +191,6 @@ namespace DeDupe
         {
             await _host.StartAsync();
 
-            _logger = _serviceProvider.GetRequiredService<ILogger<App>>();
             LogApplicationStarted();
 
             _ = Task.Run(CleanupBatchViewFolder);

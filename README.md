@@ -1,6 +1,10 @@
 ﻿# <img src="docs/images/AppIcon.png" width="30" height="30" alt="DeDupe icon"> DeDupe
-[![Donate](https://img.shields.io/badge/Donate-PayPal-blue.svg)](https://paypal.me/JanEricBe)
 
+[![Latest release](https://img.shields.io/github/v/release/Jan-Eric-B/de-dupe)](https://github.com/Jan-Eric-B/de-dupe/releases/latest)
+[![Microsoft Store](https://img.shields.io/badge/Microsoft%20Store-Get%20it-0078D4)](https://apps.microsoft.com/detail/9n4h68h7dm8p)
+[![License](https://img.shields.io/github/license/Jan-Eric-B/de-dupe)](LICENSE)
+[![.NET 11](https://img.shields.io/badge/.NET-11-512BD4)](https://dotnet.microsoft.com/download/dotnet/11.0)
+[![Donate](https://img.shields.io/badge/Donate-PayPal-blue.svg)](https://paypal.me/JanEricBe)
 
 DeDupe is a simple application for finding and managing duplicate and visually similar images using deep learning.
 
@@ -100,8 +104,8 @@ Since the GitHub release is signed with a self-signed certificate, Windows will 
 - [Windows 10/11 SDK](https://developer.microsoft.com/windows/downloads/windows-sdk/) (for packaging)
 
 ```bash
-git clone https://github.com/Jan-Eric-B/DeDupe.git
-cd DeDupe
+git clone https://github.com/Jan-Eric-B/de-dupe.git
+cd de-dupe
 git lfs install
 git lfs pull
 dotnet restore src\DeDupe\DeDupe.csproj

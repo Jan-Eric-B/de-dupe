@@ -1,0 +1,33 @@
+<Solution>
+  <Configurations>
+    <Platform Name="ARM64" />
+    <Platform Name="x64" />
+    <Platform Name="x86" />
+  </Configurations>
+  <Folder Name="/Solution Items/">
+    <File Path=".gitattributes" />
+    <File Path=".gitignore" />
+    <File Path="LICENSE" />
+    <File Path="PRIVACY.md" />
+    <File Path="README.md" />
+  </Folder>
+  <Folder Name="/Solution Items/.github/">
+    <File Path=".github/FUNDING.yml" />
+  </Folder>
+  <Folder Name="/Solution Items/LICENSES/">
+    <File Path="LICENSES/Apache-2.0.txt" />
+    <File Path="LICENSES/MIT.txt" />
+    <File Path="LICENSES/Six Labors Split License.txt" />
+  </Folder>
+  <Folder Name="/Solution Items/scripts/">
+    <File Path="scripts/BuildGitHub.ps1" />
+    <File Path="scripts/BuildStore.ps1" />
+    <File Path="scripts/CleanSolution.bat" />
+  </Folder>
+  <Project Path="src/DeDupe/DeDupe.csproj">
+    <Platform Solution="*|ARM64" Project="ARM64" />
+    <Platform Solution="*|x64" Project="x64" />
+    <Platform Solution="*|x86" Project="x86" />
+    <Deploy />
+  </Project>
+</Solution>

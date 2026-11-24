@@ -173,12 +173,12 @@ namespace DeDupe.Services.Processing
                         Mode = GetResizeMode(_settingsService.ResizeMethod),
                         Sampler = GetResampler(image, targetSize),
                         Compand = _settingsService.Compand,
-                        PadColor = new Rgba32(
+                        PadColor = Color.FromPixel(new Rgba32(
                             _settingsService.PaddingColor.R,
                             _settingsService.PaddingColor.G,
                             _settingsService.PaddingColor.B,
                             _settingsService.PaddingColor.A
-                        )
+                        ))
                     };
 
                     image.Mutate(x => x.Resize(resizeOptions));
