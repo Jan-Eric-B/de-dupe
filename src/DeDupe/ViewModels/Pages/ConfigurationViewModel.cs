@@ -139,7 +139,7 @@ namespace DeDupe.ViewModels.Pages
         [RelayCommand]
         private async Task AddFilesAsync()
         {
-            IReadOnlyList<string> filePaths = await _dialogService.PickFilesAsync(SupportedFileExtensions.SupportedImageExtensions, L("ConfigurationPage_Dialog_SelectImages"));
+            IReadOnlyList<string> filePaths = await _dialogService.PickFilesAsync(SupportedFileExtensions.GetSortedImageExtensions(), L("ConfigurationPage_Dialog_SelectImages"));
 
             if (filePaths.Count == 0)
             {
