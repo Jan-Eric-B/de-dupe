@@ -22,20 +22,12 @@ using System.Threading.Tasks;
 namespace DeDupe.Services.Processing
 {
     /// <inheritdoc />
-    public partial class ImageProcessingService : IImageProcessingService
+    public partial class ImageProcessingService(IAppStateService appStateService, ISettingsService settingsService, IBorderDetectionService borderDetectionService, ILogger<ImageProcessingService> logger) : IImageProcessingService
     {
-        private readonly IAppStateService _appStateService;
-        private readonly ISettingsService _settingsService;
-        private readonly IBorderDetectionService _borderDetectionService;
-        private readonly ILogger<ImageProcessingService> _logger;
-
-        public ImageProcessingService(IAppStateService appStateService, ISettingsService settingsService, IBorderDetectionService borderDetectionService, ILogger<ImageProcessingService> logger)
-        {
-            _appStateService = appStateService ?? throw new ArgumentNullException(nameof(appStateService));
-            _settingsService = settingsService ?? throw new ArgumentNullException(nameof(settingsService));
-            _borderDetectionService = borderDetectionService ?? throw new ArgumentNullException(nameof(borderDetectionService));
-            _logger = logger ?? throw new ArgumentNullException(nameof(logger));
-        }
+        private readonly IAppStateService _appStateService = appStateService ?? throw new ArgumentNullException(nameof(appStateService));
+        private readonly ISettingsService _settingsService = settingsService ?? throw new ArgumentNullException(nameof(settingsService));
+        private readonly IBorderDetectionService _borderDetectionService = borderDetectionService ?? throw new ArgumentNullException(nameof(borderDetectionService));
+        private readonly ILogger<ImageProcessingService> _logger = logger ?? throw new ArgumentNullException(nameof(logger));
 
         public async Task ProcessItemsAsync(IEnumerable<AnalysisItem> items, ILocalizer localizer, IProgress<ProgressInfo>? progress = null, CancellationToken cancellationToken = default)
         {
