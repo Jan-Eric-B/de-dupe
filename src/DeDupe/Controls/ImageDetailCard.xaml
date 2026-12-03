@@ -20,6 +20,20 @@
         BorderThickness="1"
         CornerRadius="8"
         PointerPressed="OnCardPointerPressed">
+        <Border.ContextFlyout>
+            <MenuFlyout>
+                <MenuFlyoutItem l:Localization.Uid="ImageDetailCard_ShowInExplorerMenuItem" Click="ShowInExplorer_Click">
+                    <MenuFlyoutItem.Icon>
+                        <FontIcon Glyph="&#xED25;" />
+                    </MenuFlyoutItem.Icon>
+                </MenuFlyoutItem>
+                <MenuFlyoutItem l:Localization.Uid="ImageDetailCard_CopyPathMenuItem" Click="CopyPath_Click">
+                    <MenuFlyoutItem.Icon>
+                        <FontIcon Glyph="&#xE8C8;" />
+                    </MenuFlyoutItem.Icon>
+                </MenuFlyoutItem>
+            </MenuFlyout>
+        </Border.ContextFlyout>
         <Grid RowSpacing="6">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
@@ -83,28 +97,56 @@
                 </Border>
             </Grid>
 
-            <!--  File Name  -->
-            <TextBlock
-                x:Name="FileNameTextBlock"
-                Grid.Row="1"
-                DoubleTapped="FileName_DoubleTapped"
-                FontSize="12"
-                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                Text="filename.jpg (Placeholder)"
-                TextTrimming="CharacterEllipsis"
-                TextWrapping="NoWrap">
-                <ToolTipService.ToolTip>
-                    <ToolTip>
-                        <StackPanel Spacing="4">
-                            <TextBlock Text="{Binding SelectableItem.FilePath, RelativeSource={RelativeSource Mode=TemplatedParent}}" />
-                            <TextBlock
-                                l:Localization.Uid="ImageDetailCard_OpenFolderHint"
-                                FontSize="11"
-                                Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                        </StackPanel>
-                    </ToolTip>
-                </ToolTipService.ToolTip>
-            </TextBlock>
+            <StackPanel Grid.Row="1" Spacing="2">
+                <!--  File Name  -->
+                <TextBlock
+                    x:Name="FileNameTextBlock"
+                    DoubleTapped="ShowInExplorer_DoubleTapped"
+                    FontSize="12"
+                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                    Text="filename.jpg (Placeholder)"
+                    TextTrimming="CharacterEllipsis"
+                    TextWrapping="NoWrap">
+                    <ToolTipService.ToolTip>
+                        <ToolTip>
+                            <StackPanel Spacing="4">
+                                <TextBlock x:Name="FilePathToolTipTextBlock" TextWrapping="Wrap" />
+                                <TextBlock
+                                    l:Localization.Uid="ImageDetailCard_ShowInExplorerHint"
+                                    FontSize="11"
+                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            </StackPanel>
+                        </ToolTip>
+                    </ToolTipService.ToolTip>
+                </TextBlock>
+
+                <!--  Containing Folder (trimmed at the start in code-behind so the nearest folders stay visible)  -->
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+
+                    <FontIcon
+                        Grid.Column="0"
+                        Margin="0,0,6,0"
+                        VerticalAlignment="Center"
+                        FontSize="12"
+                        Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                        Glyph="&#xE838;" />
+                    <TextBlock
+                        x:Name="FolderPathTextBlock"
+                        Grid.Column="1"
+                        VerticalAlignment="Center"
+                        DoubleTapped="ShowInExplorer_DoubleTapped"
+                        FontSize="11"
+                        Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                        SizeChanged="FolderPathTextBlock_SizeChanged"
+                        Text="C:\Photos\Family (Placeholder)"
+                        TextTrimming="CharacterEllipsis"
+                        TextWrapping="NoWrap" />
+                </Grid>
+            </StackPanel>
 
             <!--  Metadata Values  -->
             <Grid Grid.Row="2" RowSpacing="3">

@@ -1025,8 +1025,14 @@
   <data name="ImageDetailCard_ImageBorder.ToolTipService.ToolTip" xml:space="preserve">
     <value>Double-click to open</value>
   </data>
-  <data name="ImageDetailCard_OpenFolderHint.Text" xml:space="preserve">
-    <value>Double-click to open folder</value>
+  <data name="ImageDetailCard_ShowInExplorerHint.Text" xml:space="preserve">
+    <value>Double-click to show in File Explorer</value>
+  </data>
+  <data name="ImageDetailCard_ShowInExplorerMenuItem.Text" xml:space="preserve">
+    <value>Show in File Explorer</value>
+  </data>
+  <data name="ImageDetailCard_CopyPathMenuItem.Text" xml:space="preserve">
+    <value>Copy path</value>
   </data>
   <!-- ImageGroupCard -->
   <data name="ImageGroupCard_ImagesLabel.Text" xml:space="preserve">
