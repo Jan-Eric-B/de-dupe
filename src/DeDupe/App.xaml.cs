@@ -119,6 +119,7 @@ namespace DeDupe
             // Image Processing
             services.AddSingleton<IBorderDetectionService, BorderDetectionService>();
             services.AddSingleton<IImageProcessingService, ImageProcessingService>();
+            services.AddSingleton<IThumbnailService, ThumbnailService>();
 
             // Model Management
             services.AddSingleton<IBundledModelService, BundledModelService>();
@@ -194,6 +195,7 @@ namespace DeDupe
             LogApplicationStarted();
 
             _ = Task.Run(CleanupBatchViewFolder);
+            _ = Task.Run(TrimThumbnailCacheAsync);
             _ = _serviceProvider.GetRequiredService<ILocalizer>();
 
             IThemeService themeService = _serviceProvider.GetRequiredService<IThemeService>();
@@ -329,6 +331,18 @@ namespace DeDupe
         #endregion Exception Handling
 
         #region Temp Cleanup
+
+        private async Task TrimThumbnailCacheAsync()
+        {
+            try
+            {
+                await _serviceProvider.GetRequiredService<IThumbnailService>().TrimDiskCacheAsync();
+            }
+            catch (Exception ex)
+            {
+                Log.Warning(ex, "Thumbnail cache trim failed");
+            }
+        }
 
         private static void CleanupBatchViewFolder()
         {

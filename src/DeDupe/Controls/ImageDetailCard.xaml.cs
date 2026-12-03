@@ -1,5 +1,6 @@
 using DeDupe.Models.Analysis;
 using DeDupe.Models.Media;
+using DeDupe.Services.Processing;
 using Microsoft.Extensions.Logging;
 using Microsoft.UI.Input;
 using Microsoft.UI.Xaml;
@@ -12,7 +13,6 @@ using System.Threading;
 using System.Threading.Tasks;
 using Windows.Globalization.DateTimeFormatting;
 using Windows.Storage;
-using Windows.Storage.Streams;
 using Windows.System;
 using Windows.UI.Core;
 
@@ -22,11 +22,9 @@ namespace DeDupe.Controls
     {
         private readonly ILogger<ImageDetailCard> _logger = App.Current.GetService<ILogger<ImageDetailCard>>();
 
-        /// <summary>
-        /// Shared semaphore to limit concurrent detail image loads.
-        /// Detail cards use 320px decode width (larger), so we allow fewer concurrent loads.
-        /// </summary>
-        private static readonly SemaphoreSlim s_loadThrottle = new(6, 6);
+        private static readonly IThumbnailService s_thumbnailService = App.Current.GetService<IThumbnailService>();
+
+        private const int ThumbnailDecodeWidth = 320;
 
         private CancellationTokenSource? _loadCts;
 
@@ -64,45 +62,23 @@ namespace DeDupe.Controls
         {
             try
             {
-                await s_loadThrottle.WaitAsync(cancellationToken);
-                try
+                BitmapImage? bitmap = await s_thumbnailService.GetThumbnailAsync(imagePath, ThumbnailDecodeWidth, cancellationToken);
+
+                cancellationToken.ThrowIfCancellationRequested();
+
+                if (bitmap == null)
                 {
-                    cancellationToken.ThrowIfCancellationRequested();
-
-                    StorageFile file = await StorageFile.GetFileFromPathAsync(imagePath);
-
-                    cancellationToken.ThrowIfCancellationRequested();
-
-                    using IRandomAccessStreamWithContentType stream = await file.OpenReadAsync();
-
-                    cancellationToken.ThrowIfCancellationRequested();
-
-                    BitmapImage bitmap = new()
-                    {
-                        DecodePixelWidth = 320,
-                        DecodePixelType = DecodePixelType.Logical
-                    };
-
-                    await bitmap.SetSourceAsync(stream);
-
-                    cancellationToken.ThrowIfCancellationRequested();
-
-                    ImageThumbnail.Source = bitmap;
-                    PlaceholderIcon.Visibility = Visibility.Collapsed;
+                    // No decoder could read file - keep placeholder visible.
+                    PlaceholderIcon.Visibility = Visibility.Visible;
+                    return;
                 }
-                finally
-                {
-                    s_loadThrottle.Release();
-                }
+
+                ImageThumbnail.Source = bitmap;
+                PlaceholderIcon.Visibility = Visibility.Collapsed;
             }
             catch (OperationCanceledException)
             {
                 // Card was recycled - discard silently
-            }
-            catch (Exception ex)
-            {
-                LogThumbnailLoadFailed(imagePath, ex);
-                PlaceholderIcon.Visibility = Visibility.Visible;
             }
         }
 
@@ -328,9 +304,6 @@ namespace DeDupe.Controls
         #endregion Selection
 
         #region Logging
-
-        [LoggerMessage(Level = LogLevel.Warning, Message = "Thumbnail load skipped for {FilePath}")]
-        private partial void LogThumbnailLoadFailed(string filePath, Exception ex);
 
         [LoggerMessage(Level = LogLevel.Warning, Message = "Dimension load skipped for {FilePath}")]
         private partial void LogDimensionLoadFailed(string filePath, Exception ex);

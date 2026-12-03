@@ -1,5 +1,5 @@
 using DeDupe.Models.Analysis;
-using Microsoft.Extensions.Logging;
+using DeDupe.Services.Processing;
 using Microsoft.UI.Input;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -11,8 +11,6 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
-using Windows.Storage;
-using Windows.Storage.Streams;
 using Windows.System;
 using Windows.UI.Core;
 
@@ -20,12 +18,10 @@ namespace DeDupe.Controls
 {
     public sealed partial class ImageGroupListItem : UserControl
     {
-        private static readonly ILogger<ImageGroupListItem> _logger = App.Current.GetService<ILogger<ImageGroupListItem>>();
-
         /// <summary>
-        /// Shared semaphore to limit concurrent image loads across all list items.
+        /// Decoding is throttled and logged by the service, shared across all list items.
         /// </summary>
-        private static readonly SemaphoreSlim s_loadThrottle = new(8, 8);
+        private static readonly IThumbnailService s_thumbnailService = App.Current.GetService<IThumbnailService>();
 
         private CancellationTokenSource? _loadCts;
 
@@ -131,48 +127,17 @@ namespace DeDupe.Controls
         {
             try
             {
-                await s_loadThrottle.WaitAsync(cancellationToken);
-                try
+                BitmapImage? bitmap = await s_thumbnailService.GetThumbnailAsync(imagePath, decodeWidth, cancellationToken);
+
+                if (bitmap != null)
                 {
-                    cancellationToken.ThrowIfCancellationRequested();
-
-                    StorageFile file = await StorageFile.GetFileFromPathAsync(imagePath);
-
-                    cancellationToken.ThrowIfCancellationRequested();
-
-                    using IRandomAccessStreamWithContentType stream = await file.OpenReadAsync();
-
-                    cancellationToken.ThrowIfCancellationRequested();
-
-                    BitmapImage bitmap = new()
-                    {
-                        DecodePixelWidth = decodeWidth,
-                        DecodePixelType = DecodePixelType.Logical
-                    };
-
-                    await bitmap.SetSourceAsync(stream);
                     imageControl.Source = bitmap;
-                }
-                finally
-                {
-                    s_loadThrottle.Release();
                 }
             }
             catch (OperationCanceledException)
             {
                 // Control was recycled or unloaded - silently discard
             }
-            catch (Exception ex)
-            {
-                LogThumbnailLoadFailed(_logger, imagePath, ex);
-            }
         }
-
-        #region Logging
-
-        [LoggerMessage(Level = LogLevel.Warning, Message = "List item thumbnail load failed for {FilePath}")]
-        private static partial void LogThumbnailLoadFailed(ILogger logger, string filePath, Exception ex);
-
-        #endregion Logging
     }
 }
