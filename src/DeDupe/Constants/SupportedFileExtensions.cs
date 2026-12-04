@@ -9,14 +9,6 @@ namespace DeDupe.Constants
     public static class SupportedFileExtensions
     {
         /// <summary>
-        /// Non-photo Formats ImageSharp registers.
-        /// </summary>
-        private static readonly FrozenSet<string> ExcludedImageExtensions = FrozenSet.ToFrozenSet(
-            (string[])[".ico", ".cur", ".ani"],
-            StringComparer.OrdinalIgnoreCase
-        );
-
-        /// <summary>
         /// Formats only Windows Imaging can decode (through OS codec extensions).
         /// </summary>
         public static readonly FrozenSet<string> WindowsDecodedImageExtensions = FrozenSet.ToFrozenSet(
@@ -39,14 +31,16 @@ namespace DeDupe.Constants
         public static readonly FrozenSet<string> AllSupportedExtensions = FrozenSet.ToFrozenSet(SupportedImageExtensions.Concat(SupportedVideoExtensions), StringComparer.OrdinalIgnoreCase);
 
         /// <summary>
-        /// Every extension ImageSharp can decode.
+        /// Every extension ImageSharp can decode, except non-photo formats.
         /// </summary>
         private static FrozenSet<string> BuildImageExtensions()
         {
+            string[] excludedExtensions = [".ico", ".cur", ".ani"];
+
             IEnumerable<string> extensions = Configuration.Default.ImageFormats
                 .SelectMany(format => format.FileExtensions)
                 .Select(extension => $".{extension.ToLowerInvariant()}")
-                .Where(extension => !ExcludedImageExtensions.Contains(extension));
+                .Where(extension => !excludedExtensions.Contains(extension));
 
             return FrozenSet.ToFrozenSet(extensions, StringComparer.OrdinalIgnoreCase);
         }
