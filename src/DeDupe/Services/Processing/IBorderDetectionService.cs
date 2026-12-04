@@ -12,7 +12,7 @@ namespace DeDupe.Services.Processing
         /// Analyzes image edges and returns the content rectangle excluding detected borders.
         /// </summary>
         /// <param name="tolerance">
-        /// Per-channel color tolerance (0–255) when comparing pixels to the detected border color. Higher values allow
+        /// Per-channel color tolerance (0-255) when comparing pixels to the detected border color. Higher values allow
         /// more color variation.
         /// </param>
         /// <returns>A <see cref="Rectangle"/> representing the content area with borders excluded.</returns>

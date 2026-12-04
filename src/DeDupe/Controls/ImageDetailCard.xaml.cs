@@ -188,7 +188,7 @@ namespace DeDupe.Controls
                 {
                     if (SelectableItem == item && ResolutionTextBlock.Text == "...")
                     {
-                        ResolutionTextBlock.Text = "\u2014";
+                        ResolutionTextBlock.Text = "-";
                     }
                 });
             }
